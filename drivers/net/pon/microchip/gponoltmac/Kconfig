@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+#
+
+config MICROCHIP_GPONOLTMAC
+	tristate "Microchip GPONOLTMAC support"
+	depends on HAS_IOMEM && OF
+	help
+	  This driver supports the Microchip GPONOLTMAC IP found on
+	  PolarFire devices. It provides PLOAM, OMCI and DBA access to user
+	  space through the character device interface.
+
+	  To compile this driver as a module, choose M here. The module will be
+	  called mchp_gponoltmac.

@@ -1,8 +1,8 @@
-/* SPDX-License-Identifier: (GPL-2.0) */
+/* SPDX-License-Identifier: GPL-2.0 */
 /**
  * Microchip GPON backend interface (ops) abstraction
  *
- * Copyright (C) 2025 Microchip Technology Inc. and its subsidiaries
+ * Copyright (C) 2026 Microchip Technology Inc. and its subsidiaries.
  *
  * The GPON driver is backed by the memory-mapped AXI interface.  A
  * concrete backend fills in a `struct mchp_gpon_ops` and the top-level
@@ -11,11 +11,11 @@
  *
  * The backend is chosen at probe time from the device tree property
  * "gpon_interface":
- *     "axi"      -> mchp_gpon_axi_ops       (default when property absent)
+ *     "axi"      -> mchp_gponoltmac_axi_ops       (default when property absent)
  */
 
-#ifndef __MICROCHIP_GPON_OPS_H__
-#define __MICROCHIP_GPON_OPS_H__
+#ifndef __MICROCHIP_GPONOLTMAC_OPS_H__
+#define __MICROCHIP_GPONOLTMAC_OPS_H__
 
 #include <linux/types.h>
 
@@ -26,7 +26,7 @@ struct mchp_gpon_dba_bw;
  * struct mchp_gpon_ops - GPON backend operations
  *
  * Function pointers correspond one-to-one with the hardware-facing
- * operations that the core driver (microchip-gpon.c) needs to invoke.
+ * operations that the core driver (microchip-gponoltmac.c) needs to invoke.
  * A NULL pointer is only permitted if the caller specifically checks
  * for it.
  */
@@ -72,6 +72,6 @@ struct mchp_gpon_ops {
 };
 
 /* Backend instances */
-extern const struct mchp_gpon_ops mchp_gpon_axi_ops;
+extern const struct mchp_gpon_ops mchp_gponoltmac_axi_ops;
 
-#endif /* __MICROCHIP_GPON_OPS_H__ */
+#endif /* __MICROCHIP_GPONOLTMAC_OPS_H__ */

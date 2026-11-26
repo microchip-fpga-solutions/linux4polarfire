@@ -1,20 +1,20 @@
-/* SPDX-License-Identifier: (GPL-2.0) */
+// SPDX-License-Identifier: GPL-2.0
 /**
- * Microchip GPIN driver
+ * Microchip GPON driver
  *
- * Copyright (C) 2025 Microchip Technology Inc. and its subsidiaries
+ * Copyright (C) 2026 Microchip Technology Inc. and its subsidiaries.
  *
- * Author: Pallela Venkat Karthik <pallela.karthik@microchip.com>
+ * Author: svc-fpga-sol <svc-fpga-sol@microchip.com>
  *
  */
 
-#ifndef _MICROCHIP_GPON_CMDS_H_
-#define _MICROCHIP_GPON_CMDS_H_
+#ifndef _MICROCHIP_GPONOLTMAC_CMDS_H_
+#define _MICROCHIP_GPONOLTMAC_CMDS_H_
 
 #include <linux/types.h>
 
-#define MAX_GPON_CONFIG_SIZE		4096
-#define TSN_CMD_ERR_STR_LEN		128
+#define MAX_GPON_CONFIG_SIZE	4096
+#define GPON_CMD_ERR_STR_LEN	128
 
 struct mchp_gpon_config_cmd_resp {
 	__u8  cmd;
@@ -22,14 +22,14 @@ struct mchp_gpon_config_cmd_resp {
 	__be64 gpon_dev_id;
 	__be16 gpon_config_size;
 	__u8  cmd_status_string_avail;
-	__u8  cmd_status_string[TSN_CMD_ERR_STR_LEN];
+	__u8  cmd_status_string[GPON_CMD_ERR_STR_LEN];
 	__u8  reserved[3];	/* pad: keeps gpon_config_data 4-byte aligned (offset 144) */
 	__u8  gpon_config_data[];
 } __packed;
 
-#define MCHP_GPON_CONFIG_CMD      _IOWR('G', 1, struct mchp_gpon_config_cmd_resp)
+#define MCHP_GPON_CONFIG_CMD	_IOWR('G', 1, struct mchp_gpon_config_cmd_resp)
 
-enum MCHP_TSN_CONFIG_CMDS {
+enum MCHP_GPON_CONFIG_CMDS {
 	MCHP_GPON_GET_PARAM = 1,
 	MCHP_GPON_SET_PARAM,
 	MCHP_GPON_SN_REQ,
@@ -52,10 +52,10 @@ enum MCHP_TSN_CONFIG_CMDS {
 	MCHP_GPON_GET_VERSION,
 };
 
-#define PLOAM_MSG_SIZE 12
-#define PLOAM_MSG_TS_SIZE (8)
+#define PLOAM_MSG_SIZE		12
+#define PLOAM_MSG_TS_SIZE	(8)
 
-#define OMCI_MSG_SIZE 48
+#define OMCI_MSG_SIZE		48
 
 enum MCHP_GPON_PARAM_TYPES {
 	MCHP_GPON_PARAM_UOH = 1,
@@ -169,10 +169,10 @@ struct mchp_gpon_omci_recv_batch {
 } __packed;
 
 #define PLOAM_RX_MSG_LEN	(PLOAM_MSG_SIZE + PLOAM_MSG_TS_SIZE)
-#define PLOAM_RX_BATCH_MAX \
+#define PLOAM_RX_BATCH_MAX	\
 	((MAX_GPON_CONFIG_SIZE - sizeof(struct mchp_gpon_ploam_recv_batch)) / \
 	 sizeof(struct mchp_gpon_ploam_recv))
-#define OMCI_RX_BATCH_MAX \
+#define OMCI_RX_BATCH_MAX	\
 	((MAX_GPON_CONFIG_SIZE - sizeof(struct mchp_gpon_omci_recv_batch)) / \
 	 sizeof(struct mchp_gpon_omci_recv))
 
@@ -191,7 +191,7 @@ struct mchp_gpon_dbru_recv_batch {
 	struct mchp_gpon_dbru_entry entry[];
 } __packed;
 
-#define DBRU_BATCH_MAX ((MAX_GPON_CONFIG_SIZE - sizeof(struct mchp_gpon_dbru_recv_batch)) / \
+#define DBRU_BATCH_MAX	((MAX_GPON_CONFIG_SIZE - sizeof(struct mchp_gpon_dbru_recv_batch)) / \
 			sizeof(struct mchp_gpon_dbru_entry))
 
 struct mchp_gpon_eventfd {
@@ -205,14 +205,14 @@ struct mchp_gpon_eventfd {
  * so there must be exactly one definition (no per-side copies).
  */
 /* Reply size for MCHP_GPON_GET_VERSION (version string, NUL terminated). */
-#define MCHP_GPON_VERSION_LEN	64
+#define MCHP_GPON_VERSION_LEN		64
 
-#define NUM_ALLOC_ID 4096    /* number of alloc IDs (12 bits) */
-#define MAX_ALLOC_ID 4095    /* largest valid alloc ID */
-#define DBAC_FIFO_LEN 16
-#define DBAC_MAX_NUM_ALLOC_ID 512
-#define U32_NUM_BITS 32
-#define DBAC_MAX_NUM_ALLOC_ID_U32 (DBAC_MAX_NUM_ALLOC_ID / U32_NUM_BITS)
+#define NUM_ALLOC_ID			4096    /* number of alloc IDs (12 bits) */
+#define MAX_ALLOC_ID			4095    /* largest valid alloc ID */
+#define DBAC_FIFO_LEN			16
+#define DBAC_MAX_NUM_ALLOC_ID		512
+#define U32_NUM_BITS			32
+#define DBAC_MAX_NUM_ALLOC_ID_U32	(DBAC_MAX_NUM_ALLOC_ID / U32_NUM_BITS)
 
 struct mchp_gpon_dba_alloc_id_allocation {
 	__u8 onu_id;
@@ -221,16 +221,21 @@ struct mchp_gpon_dba_alloc_id_allocation {
 	__u16 alloc_bytes;
 } __packed;
 
+/* Layout is fixed: daid_bitmap at offset 8 and dca[] at offset 16 keep every
+ * u32 word 4-byte aligned. The padding fields and the aligned(4) attributes
+ * must stay together. The struct is shared with the kernel driver.
+ */
 struct mchp_gpon_dba_cycle_allocation {
 	__u64 priv; /* back-pointer stored as fixed-size integer for 32/64-bit compat */
+	/* From DBAC_MAX_NUM_ALLOC_ID, which are to be used for allocation (offset 8) */
+	__u32 daid_bitmap[DBAC_MAX_NUM_ALLOC_ID_U32] __attribute__((aligned(4)));
 	/* Serial Number Req : 1 Ranging Req : 2 (cleared to 0 by driver after only once) */
 	__u8   sn_rang_req;
 	__u8   rang_onu_id; /* onu id for ranging req */
 	__u16 num; /* Number of dba cycles to use this same allocations */
 	__u16 dba_cycle_len; /* Number of GPON cycles for this DBA allocation */
-	/* From DBAC_MAX_NUM_ALLOC_ID, which are to be used for allocation */
-	__u32 daid_bitmap[DBAC_MAX_NUM_ALLOC_ID_U32];
 	struct mchp_gpon_dba_alloc_id_allocation daid[DBAC_MAX_NUM_ALLOC_ID];
+	__u16 pad; /* keeps sizeof a multiple of 4 */
 } __packed;
 
 struct mchp_gpon_dba_allocation {
@@ -238,7 +243,8 @@ struct mchp_gpon_dba_allocation {
 	__u16 dba_run; /* 0: stop 1: Resume */
 	__u16 dca_pi; /* dca producer index, updated by DBA algorithm */
 	__u16 dca_ci; /* dca consume index, updated by Interrupt handler */
-	struct mchp_gpon_dba_cycle_allocation dca[DBAC_FIFO_LEN];
+	__u16 pad; /* aligns dca[] to offset 16 */
+	struct mchp_gpon_dba_cycle_allocation dca[DBAC_FIFO_LEN] __attribute__((aligned(4)));
 } __packed;
 
 struct mchp_gpon_dev_statistics {
@@ -248,4 +254,4 @@ struct mchp_gpon_dev_statistics {
 	__u32 omci_crc_errors;
 };
 
-#endif /* _MICROCHIP_GPON_CMDS_H_ */
+#endif /* _MICROCHIP_GPONOLTMAC_CMDS_H_ */

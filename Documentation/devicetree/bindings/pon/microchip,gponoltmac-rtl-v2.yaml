@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/net/microchip,gponoltmac-rtl-v2.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Microchip GPONOLTMAC IP
+
+description: |
+  Microchip GPONOLTMAC IP, a GPON (Gigabit Passive Optical Network) OLT
+  (Optical Line Terminal) MAC IP core with a memory-mapped AXI register
+  interface. It is provided as an FPGA IP core for PolarFire devices and is
+  not an ASIC controller. The node is provided by the GPON device-tree
+  overlay for the mpfs-som-kit board.
+
+  The IP implements the GPON Transmission Convergence (GTC) layer for an
+  OLT, handling PLOAM (Physical Layer OAM) message exchange, OMCI (ONU
+  Management and Control Interface) message exchange with ONUs, and Dynamic
+  Bandwidth Assignment (DBA) signalling for upstream GEM traffic scheduling.
+  The driver exposes these services to user space through a character
+  device interface, using separate FIFOs to queue received PLOAM and OMCI
+  messages.
+
+  The driver selects its backend ops table (e.g. register access method)
+  from the "gpon_interface" property, which must be provided by the device
+  tree. Currently only the "axi" backend is supported.
+
+maintainers:
+  - Microchip Technology Inc. <svc-fpga-sol@microchip.com>
+
+properties:
+  compatible:
+    const: microchip,gponoltmac-rtl-v2
+
+  reg:
+    description:
+      Address and length of the IO space.
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: APB bus clock for register access.
+      - description: Upstream XCVR Rx clock (77.76 MHz).
+      - description: Downstream XCVR Tx clock (155.52 MHz).
+
+  clock-names:
+    items:
+      - const: apb
+      - const: us-xcvr-rxclk
+      - const: ds-xcvr-txclk
+
+  interrupts:
+    maxItems: 1
+
+  interrupt-names:
+    items:
+      - const: gponirq
+
+  gpon_interface:
+    description:
+      Backend interface used by the driver.
+    $ref: /schemas/types.yaml#/definitions/string
+    enum:
+      - axi
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - interrupts
+  - interrupt-names
+  - gpon_interface
+
+additionalProperties: false
+
+examples:
+  - |
+    gpon@40000000 {
+        compatible = "microchip,gponoltmac-rtl-v2";
+        reg = <0x0 0x40000000 0x0 0x4000>;
+        clocks = <&clkcfg 30>, <&us_xcvr_rxclk>, <&ds_xcvr_txclk>;
+        clock-names = "apb", "us-xcvr-rxclk", "ds-xcvr-txclk";
+        interrupt-parent = <&plic>;
+        interrupts = <125>;
+        interrupt-names = "gponirq";
+        gpon_interface = "axi";
+    };

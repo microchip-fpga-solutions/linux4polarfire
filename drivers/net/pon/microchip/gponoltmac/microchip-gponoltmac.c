@@ -1,20 +1,31 @@
-// SPDX-License-Identifier: (GPL-2.0)
+// SPDX-License-Identifier: GPL-2.0
 /*
  * Microchip GPON driver
  *
- * Copyright (C) 2025 Microchip Technology Inc. and its subsidiaries
+ * Copyright (C) 2026 Microchip Technology Inc. and its subsidiaries.
  *
- * Author: Pallela Venkat Karthik <pallela.karthik@microchip.com>
+ * Author: svc-fpga-sol <svc-fpga-sol@microchip.com>
  *
  */
 
-#include "microchip-gpon.h"
-#include "microchip-gpon-axi.h"
-#include "microchip-gpon-cmds.h"
-#include "microchip-gpon-ops.h"
+#include "microchip-gponoltmac.h"
+#include "microchip-gponoltmac-axi.h"
+#include "microchip-gponoltmac-cmds.h"
+#include "microchip-gponoltmac-ops.h"
 #include <linux/version.h>
-#include "microchip-gpon-buildinfo.h"
+#include "microchip-gponoltmac-buildinfo.h"
 #include <linux/vmalloc.h>
+#include <linux/build_bug.h>
+#include <linux/stddef.h>
+
+/* Guard the DBA shared-memory layout shared with the userspace libraries
+ * (microchip-gponoltmac-cmds.h). A change here breaks the SDK/kernel ABI.
+ */
+static_assert(sizeof(struct mchp_gpon_dba_cycle_allocation) == 3152);
+static_assert(sizeof(struct mchp_gpon_dba_allocation) == 50448);
+static_assert(offsetof(struct mchp_gpon_dba_cycle_allocation, daid_bitmap) == 8);
+static_assert(offsetof(struct mchp_gpon_dba_cycle_allocation, sn_rang_req) == 72);
+static_assert(offsetof(struct mchp_gpon_dba_allocation, dca) == 16);
 
 /* Kernel module version (reported by MCHP_GPON_GET_VERSION). */
 #define MCHP_GPON_DRV_VERSION "0.0.0"
@@ -36,7 +47,7 @@ MODULE_PARM_DESC(dba_mem,
  * Select the GPON backend ops table from the device tree property
  * "gpon_interface".  The property must be provided by the device tree.
  *
- *   gpon_interface = "axi";      -> mchp_gpon_axi_ops
+ *   gpon_interface = "axi";      -> mchp_gponoltmac_axi_ops
  */
 static const struct mchp_gpon_ops *mchp_gpon_select_ops(struct platform_device *pdev)
 {
@@ -56,7 +67,7 @@ static const struct mchp_gpon_ops *mchp_gpon_select_ops(struct platform_device *
 	}
 
 	if (!strcmp(iface, "axi"))
-		return &mchp_gpon_axi_ops;
+		return &mchp_gponoltmac_axi_ops;
 
 	dev_err(&pdev->dev, "unknown gpon_interface \"%s\"\n", iface);
 	return NULL;
@@ -512,20 +523,6 @@ static long mchp_gpon_unlocked_ioctl(struct file *filp, unsigned int cmd, unsign
 		dev_dbg(&gpon_dev->pdev->dev, "cmd failed with err : %d\n", ioctl_ret);
 
 	return ioctl_ret;
-}
-
-static void qbv_gcl_mul_and_div_init(struct mchp_gpon_dev *gpon_dev)
-{
-	u32 denominator = NSEC_PER_SEC;
-	u32 numerator;
-
-	numerator = gpon_dev->core_clk_rate;
-
-	gpon_dev->qbv_gcl_mul = numerator;
-	gpon_dev->qbv_gcl_div = denominator;
-
-	dev_dbg(&gpon_dev->pdev->dev, "mul : %u div : %u\n",
-		gpon_dev->qbv_gcl_mul, gpon_dev->qbv_gcl_div);
 }
 
 static int mchp_chardev_gpon_mmap(struct file *filp, struct vm_area_struct *vma)
@@ -1165,18 +1162,14 @@ static int mchp_gpon_probe(struct platform_device *pdev)
 
 	dev_dbg(&gpon_dev->pdev->dev, "Clocks initialized successfully\n");
 
-	qbv_gcl_mul_and_div_init(gpon_dev);
-
 	mutex_init(&gpon_dev->gpon_dev_mutex);
 
 	sprintf(gpon_dev->cdevname, "%s%llx", MCHP_GPON_CHARDEV_NAME, gpon_dev->gpon_dev_id);
 
 	ret = mchp_gpon_cdevice_init(gpon_dev);
 	if (ret) {
-		clk_disable_unprepare(ds_xcvr_txclk);
-		clk_disable_unprepare(us_xcvr_rxclk);
-		clk_disable_unprepare(apb);
-		return -EINVAL;
+		ret = -EINVAL;
+		goto err_clk;
 	}
 
 	platform_set_drvdata(pdev, gpon_dev);
@@ -1184,18 +1177,22 @@ static int mchp_gpon_probe(struct platform_device *pdev)
 	irq = platform_get_irq_byname(pdev, "gponirq");
 	if (irq < 0) {
 		dev_err(&pdev->dev, "Failed to get IRQ\n");
-	} else {
-		gpon_dev->irq = irq;
-		ret = devm_request_threaded_irq(&pdev->dev, irq, mchp_gpon_interrupt_handler,
-						mchp_gpon_irq_thread, 0, "gpon_device", pdev);
-		if (ret)
-			dev_err(&pdev->dev, "Failed to request IRQ\n");
+		ret = irq;
+		goto err_cdev;
+	}
+
+	gpon_dev->irq = irq;
+	ret = devm_request_threaded_irq(&pdev->dev, irq, mchp_gpon_interrupt_handler,
+					mchp_gpon_irq_thread, 0, "gpon_device", pdev);
+	if (ret) {
+		dev_err(&pdev->dev, "Failed to request IRQ\n");
+		goto err_cdev;
 	}
 
 	pr_info("gpon_dev : %p and irq : %d\n", gpon_dev, irq);
 
-	gpon_dev->pr = ploam_fifo_alloc(64);
-	gpon_dev->omcir = omci_fifo_alloc(8192);   /* increased from 64 to handle alarm flood */
+	gpon_dev->pr = ploam_fifo_alloc(PLOAM_FIFO_NUM_ELEMENTS);
+	gpon_dev->omcir = omci_fifo_alloc(OMCI_FIFO_NUM_ELEMENTS);
 	mutex_init(&gpon_dev->rx_eventfd_ctx_mutex);
 	spin_lock_init(&gpon_dev->dbru_q.lock);
 	if (IS_ERR(gpon_dev->rx_eventfd_ctx))
@@ -1205,6 +1202,14 @@ static int mchp_gpon_probe(struct platform_device *pdev)
 
 	gpon_dev->ops->device_init(gpon_dev);
 	return 0;
+
+err_cdev:
+	mchp_gpon_cdevice_exit(gpon_dev);
+err_clk:
+	clk_disable_unprepare(ds_xcvr_txclk);
+	clk_disable_unprepare(us_xcvr_rxclk);
+	clk_disable_unprepare(apb);
+	return ret;
 }
 
 static void mchp_gpon_remove(struct platform_device *pdev)
@@ -1212,13 +1217,14 @@ static void mchp_gpon_remove(struct platform_device *pdev)
 	struct mchp_gpon_dev *gpon_dev = NULL;
 
 	gpon_dev = platform_get_drvdata(pdev);
+
 	gpon_dev->ops->disable_dba_intr(gpon_dev);
 	gpon_dev->ops->disable_ploam_intr(gpon_dev);
 	gpon_dev->ops->disable_omci_intr(gpon_dev);
-	/*
-	 * TODO : Remove later, kept to avoid freeing gpon_dev->da when accessing
-	 * in interrupt handler.
-	 */
+
+	/* Free the IRQ now so it can't fire during the teardown below. */
+	devm_free_irq(&pdev->dev, gpon_dev->irq, pdev);
+
 	msleep(200);
 	/* DBA buffer is released by the devm action (mchp_gpon_dba_mem_free) after remove(). */
 	ploam_fifo_delete(gpon_dev->pr);
@@ -1227,7 +1233,7 @@ static void mchp_gpon_remove(struct platform_device *pdev)
 }
 
 static const struct of_device_id mchp_gpon_match[] = {
-	{ .compatible = "microchip,gpon-rtl-v2" },
+	{ .compatible = "microchip,gponoltmac-rtl-v2" },
 	{  }
 };
 MODULE_DEVICE_TABLE(of, mchp_gpon_match);
@@ -1244,6 +1250,6 @@ static struct platform_driver mchp_gpon_driver = {
 
 module_platform_driver(mchp_gpon_driver);
 
-MODULE_AUTHOR("Pallela Venkat Karthik <pallela.karthik@microchip.com>");
-MODULE_DESCRIPTION("Microchip COREGPON driver");
+MODULE_AUTHOR("svc-fpga-sol <svc-fpga-sol@microchip.com>");
+MODULE_DESCRIPTION("Microchip GPONOLTMAC driver");
 MODULE_LICENSE("GPL");

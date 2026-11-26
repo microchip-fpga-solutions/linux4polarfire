@@ -1,15 +1,15 @@
-/* SPDX-License-Identifier: (GPL-2.0) */
+/* SPDX-License-Identifier: GPL-2.0 */
 /**
  * Microchip GPON driver
  *
- * Copyright (C) 2025 Microchip Technology Inc. and its subsidiaries
+ * Copyright (C) 2026 Microchip Technology Inc. and its subsidiaries.
  *
- * Author: Pallela Venkat Karthik <pallela.karthik@microchip.com>
+ * Author: svc-fpga-sol <svc-fpga-sol@microchip.com>
  *
  */
 
-#ifndef __MICROCHIP_GPON_H__
-#define __MICROCHIP_GPON_H__
+#ifndef __MICROCHIP_GPONOLTMAC_H__
+#define __MICROCHIP_GPONOLTMAC_H__
 
 #include <linux/module.h>
 #include <linux/io.h>
@@ -32,8 +32,8 @@
 #include <asm/barrier.h>
 
 #include <linux/spinlock.h>
-#include "microchip-gpon-ops.h"
-#include "microchip-gpon-cmds.h"
+#include "microchip-gponoltmac-ops.h"
+#include "microchip-gponoltmac-cmds.h"
 
 #include <linux/kconfig.h>
 #include <linux/printk.h>
@@ -49,9 +49,9 @@
  */
 #if !IS_ENABLED(CONFIG_DYNAMIC_DEBUG)
 #undef pr_debug
-#define pr_debug(fmt, ...)	pr_info(fmt, ##__VA_ARGS__)
+#define pr_debug(fmt,	...)	pr_info(fmt, ##__VA_ARGS__)
 #undef dev_dbg
-#define dev_dbg(dev, fmt, ...)	dev_info(dev, fmt, ##__VA_ARGS__)
+#define dev_dbg(dev,	fmt, ...)	dev_info(dev, fmt, ##__VA_ARGS__)
 #endif
 
 /* GPON device, driver strings */
@@ -61,12 +61,16 @@
 #define MCHP_GPON_NUM_CHARDEVS		1
 
 #define PLOAM_MSG_SIZE			12
-#define PLOAM_MSG_TS_SIZE (8)
+#define PLOAM_MSG_TS_SIZE		(8)
 #define OMCI_MSG_SIZE			48
 #define MAX_DBA_ALLOC_ID_COUNT		256
 
-#define MCHP_GPON_PRIV_SIZE 4096
-#define DBRU 1
+#define PLOAM_FIFO_NUM_ELEMENTS		64
+/* Large fifo to handle alarm flood */
+#define OMCI_FIFO_NUM_ELEMENTS	8192
+
+#define MCHP_GPON_PRIV_SIZE	4096
+#define DBRU			1
 
 enum {
 	MSG_PLOAM = 0x1,
@@ -112,15 +116,13 @@ struct omci_fifo {
  * @gpon_reg_base:	IO Mapped base address
  * @gpon_dev_id:		GPON device id
  * @core_clk_rate:	Operating clock rate of GPON Device
- * @qbv_gcl_mul:	Multiplier for Qbv scheduler time fields
- * @qbv_gcl_div:	Divider for Qbv scheduler time fields
  * @gpon_config_buff:	Buffer which holds command and response
  */
 /* DBRU values read in the DBA interrupt, drained in batches by the
  * MCHP_GPON_RECV_DBRU_BATCH ioctl. Fixed-size ring; when full, new entries
  * are dropped and counted in 'dropped'.
  */
-#define DBRU_QUEUE_LEN 1024
+#define DBRU_QUEUE_LEN	1024
 
 struct dbru_queue {
 	struct mchp_gpon_dbru_entry e[DBRU_QUEUE_LEN];
@@ -143,8 +145,6 @@ struct mchp_gpon_dev {
 	u64 gpon_dev_id;
 	int irq;
 	u32 core_clk_rate;
-	u32 qbv_gcl_mul;
-	u32 qbv_gcl_div;
 	struct ploam_fifo *pr;
 	struct omci_fifo *omcir;
 	struct mutex rx_eventfd_ctx_mutex;	/* protects rx_eventfd_ctx */
@@ -168,9 +168,9 @@ struct mchp_gpon_dev {
 	struct dbru_queue dbru_q;
 	struct mchp_gpon_dev_statistics stats;
 	const struct mchp_gpon_ops *ops; /* selected backend (axi) */
-	/* Cast to struct mchp_gpon_axi_priv (unsigned long bitmaps): 8-byte aligned. */
+	/* Cast to struct mchp_gponoltmac_axi_priv (unsigned long bitmaps): 8-byte aligned. */
 	u8 priv[MCHP_GPON_PRIV_SIZE] __aligned(8);
 	u8 gpon_config_buff[] __aligned(8);
 };
 
-#endif /* __MICROCHIP_GPON_H__ */
+#endif /* __MICROCHIP_GPONOLTMAC_H__ */
