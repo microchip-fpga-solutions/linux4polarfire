@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+
+config MICROCHIP_COREGPON
+	tristate "Microchip CoreGPON (GPON OLT) support"
+	depends on HAS_IOMEM && OF
+	help
+	  This driver supports the Microchip CoreGPON GPON OLT IP found on
+	  PolarFire SoC. It provides PLOAM, OMCI and DBA access to user space
+	  through the character device interface.
+
+	  To compile this driver as a module, choose M here. The module will be
+	  called mchp_coregpon.
